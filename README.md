@@ -111,7 +111,7 @@ For a single-host PostgreSQL URL without query options, install
 and pass the parsed host, port, credentials and database to `connect()`.
 
 ```typescript
-import { parse } from 'pg-connection-string';
+import { parseIntoClientConfig } from 'pg-connection-string';
 import { connect } from 'ts-postgres';
 
 const connectionString = process.env.DATABASE_URL;
@@ -127,14 +127,13 @@ if (
   throw new Error('Expected a single-host PostgreSQL URL without query options');
 }
 
-const { host, port, user, password, database } = parse(connectionString);
-const client = await connect({
-  host: host ?? undefined,
-  port: port ? Number(port) : undefined,
-  user: user ?? undefined,
-  password: password ?? undefined,
-  database: database ?? undefined,
-});
+const { host, port, user, password, database } =
+  parseIntoClientConfig(connectionString);
+if (typeof password === 'function') {
+  throw new Error('Expected a password parsed from DATABASE_URL');
+}
+
+const client = await connect({ host, port, user, password, database });
 ```
 
 If your URL supplies settings such as `sslmode`, map those settings to
