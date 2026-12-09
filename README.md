@@ -104,6 +104,42 @@ When applicable, "PG" environment variables used by _libpq_ apply, see
 the PostgreSQL documentation on [environment
 variables](https://www.postgresql.org/docs/current/libpq-envars.html).
 
+#### PostgreSQL URLs
+
+For a single-host PostgreSQL URL without query options, install
+[`pg-connection-string`](https://www.npmjs.com/package/pg-connection-string)
+and pass the parsed host, port, credentials and database to `connect()`.
+
+```typescript
+import { parseIntoClientConfig } from 'pg-connection-string';
+import { connect } from 'ts-postgres';
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error('DATABASE_URL is required');
+}
+
+const { protocol, hostname, search, hash } = new URL(connectionString);
+if (
+  !['postgres:', 'postgresql:'].includes(protocol) ||
+  !hostname || hostname.includes(',') || search || hash
+) {
+  throw new Error('Expected a single-host PostgreSQL URL without query options');
+}
+
+const { host, port, user, password, database } =
+  parseIntoClientConfig(connectionString);
+if (typeof password === 'function') {
+  throw new Error('Expected a password parsed from DATABASE_URL');
+}
+
+const client = await connect({ host, port, user, password, database });
+```
+
+If your URL supplies settings such as `sslmode`, map those settings to
+the corresponding `ts-postgres` connection options. See the SSL/TLS
+configuration below for the supported modes.
+
 #### SSL/TLS configuration
 
 As shown in the configuration options table in the previous section,
