@@ -235,6 +235,57 @@ for await (const obj of result) {
 }
 ```
 
+### User-defined enum types
+
+PostgreSQL assigns each user-defined enum type a database-specific OID. Because those custom OIDs are not in the default type map, `ts-postgres` returns `null` for non-null values of user-defined enum columns (such as a `reports.status` column of type `public.report_status`) when no reader is registered for that OID.
+
+For simple reads, cast the column to `text` in SQL:
+
+```sql
+SELECT status::text FROM reports;
+```
+
+To read a known scalar enum column without casting in every query, look up its OID for the current database using `'public.report_status'::regtype::oid::text` and register a reader through the existing `types` client option. In binary mode, the reader receives `(buffer, start, end, format, encoding)` and returns `buffer.toString(encoding, start, end)` for that known enum (SQL `NULL` values still return `null`):
+
+```ts
+import { connect } from 'ts-postgres';
+import type { DataType, ValueTypeReader } from 'ts-postgres';
+
+const lookup = await connect();
+const { oid } = await lookup
+  .query<{ oid: string }>(
+    "SELECT 'public.report_status'::regtype::oid::text AS oid"
+  )
+  .one()
+  .finally(() => lookup.end());
+
+const reportStatusOid = Number(oid) as DataType;
+const readReportStatus: ValueTypeReader = (
+  buffer,
+  start,
+  end,
+  _format,
+  encoding
+) => buffer.toString(encoding, start, end);
+
+const client = await connect({
+  types: new Map<DataType, ValueTypeReader>([
+    [reportStatusOid, readReportStatus],
+  ]),
+});
+
+try {
+  const { status } = await client
+    .query<{ status: string | null }>('SELECT status FROM reports LIMIT 1')
+    .one();
+  console.log(status);
+} finally {
+  await client.end();
+}
+```
+
+The reader applies to the registered scalar enum OID.
+
 ### Result interface
 
 The awaited result object provides an interface based on rows and column names.
